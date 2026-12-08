@@ -88,46 +88,66 @@ function triangle(ctx, x, y, size, up) {
   ctx.fill();
 }
 
-// ---------- "what to bring" advice for the next ~12 hours ----------
+// ---------- "will my washing dry?" advice for the next ~12 hours ----------
 export function advice(w, startIdx) {
   const h = w.hourly;
   const end = Math.min(startIdx + 12, h.time.length);
-  let maxPop = 0, popAt = null, minT = Infinity, maxT = -Infinity, maxWind = 0;
-  let wet = false, snow = false, thunder = false;
+  const dryHours = [];
+  let maxPop = 0, rainAt = null, maxWindMph = 0, minHumidity = 100;
+
   for (let i = startIdx; i < end; i++) {
     const pop = h.precipitation_probability[i] ?? 0;
-    if (pop > maxPop) { maxPop = pop; popAt = h.time[i]; }
-    minT = Math.min(minT, h.temperature_2m[i]);
-    maxT = Math.max(maxT, h.temperature_2m[i]);
-    maxWind = Math.max(maxWind, h.wind_speed_10m?.[i] ?? 0);
-    const c = h.weather_code[i];
-    if (isWet(c)) wet = true;
-    if (isSnow(c)) snow = true;
-    if (isThunder(c)) thunder = true;
+    const code = h.weather_code[i];
+    const temp = h.temperature_2m[i] ?? 10;
+    const dew = h.dew_point_2m?.[i] ?? temp - 4;
+    const hum = h.relative_humidity_2m?.[i] ?? 75;
+    const windMph = (h.wind_speed_10m?.[i] ?? 0) * 0.621371;
+    const spread = temp - dew; // higher dew-point spread = faster evaporation
+
+    if (pop > maxPop) { maxPop = pop; rainAt = h.time[i]; }
+    maxWindMph = Math.max(maxWindMph, windMph);
+    minHumidity = Math.min(minHumidity, hum);
+
+    const wetHour = isWet(code) || isSnow(code) || isThunder(code) || pop >= 35;
+    if (!wetHour && hum <= 85 && spread >= 2.0) {
+      dryHours.push({ idx: i, time: h.time[i], temp, hum, windMph, spread });
+    }
   }
 
-  const items = [];
-  if (thunder) items.push("Umbrella (storms)");
-  else if (snow) items.push("Snow boots");
-  else if (maxPop >= 50 || (wet && maxPop >= 30)) items.push("Take an umbrella");
+  // Find longest consecutive dry run in the next 12 hours
+  let bestRun = [], curRun = [];
+  for (const item of dryHours) {
+    if (!curRun.length || item.idx === curRun[curRun.length - 1].idx + 1) {
+      curRun.push(item);
+    } else {
+      if (curRun.length > bestRun.length) bestRun = curRun;
+      curRun = [item];
+    }
+  }
+  if (curRun.length > bestRun.length) bestRun = curRun;
 
-  if (minT <= 0) items.push("Hat & gloves");
-  else if (minT <= 8) items.push("Warm coat");
-  else if (minT <= 15) items.push("Light jacket");
-  else if (maxT >= 28) items.push("Bring water");
+  if (bestRun.length < 2) {
+    const reason = maxPop >= 35 && rainAt
+      ? `${maxPop}% rain risk around ${hhmm(rainAt)}`
+      : `High humidity (${Math.round(minHumidity)}%+), slow evaporation`;
+    return { title: "Keep washing indoors", detail: reason };
+  }
 
-  if (maxWind >= 40 && items.length < 2) items.push("Windy");
+  const startStr = hhmm(bestRun[0].time);
+  const endHour = (Number(bestRun[bestRun.length - 1].time.slice(11, 13)) + 1) % 24;
+  const endStr = `${String(endHour).padStart(2, "0")}:00`;
+  const avgWind = Math.round(bestRun.reduce((s, x) => s + x.windMph, 0) / bestRun.length);
+  const avgHum = Math.round(bestRun.reduce((s, x) => s + x.hum, 0) / bestRun.length);
 
-  const title = items.length
-    ? items.slice(0, 2).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(" + ")
-    : "Nice out — go as you are";
-  const details = [];
-  if (maxPop >= 30 && popAt)
-    details.push(`${maxPop}% ${snow && !wet ? "snow" : "rain"} chance ${popAt === h.time[startIdx] ? "right now" : `around ${hhmm(popAt)}`}`);
-  else details.push("Dry for the next 12 hours");
-  details.push(`${deg(minT)} to ${deg(maxT)}`);
-  return { title, detail: details.join(" · ") };
+  let title = "Decent drying window";
+  if (bestRun.length >= 5 && avgHum <= 70 && avgWind >= 8) title = "Great drying weather";
+  else if (bestRun.length >= 4 && avgHum <= 78) title = "Good drying outside";
+  else if (maxPop >= 35 && rainAt) title = "Short drying window";
+
+  const detail = `Best ${startStr}–${endStr} · ${avgHum}% humidity · ${avgWind} mph wind`;
+  return { title, detail };
 }
+
 
 // ---------- sections ----------
 function drawHeader(ctx, now, cfg, data) {
