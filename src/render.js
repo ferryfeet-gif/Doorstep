@@ -296,15 +296,15 @@ function drawWeather(ctx, w, top) {
 function drawSevenDay(ctx, w, top) {
   hline(ctx, top, M, WIDTH - M, 2);
   const y = top + 10;
-  text(ctx, "7-DAY FORECAST", M, y + 14, 15, { weight: 700, color: "#333" });
+  text(ctx, "5-DAY FORECAST", M, y + 14, 15, { weight: 700, color: "#333" });
 
   if (!w || !w.daily || !w.daily.time || w.daily.time.length < 2) {
-    text(ctx, "7-day forecast unavailable", M, y + 50, 20, { color: "#333" });
+    text(ctx, "5-day forecast unavailable", M, y + 50, 20, { color: "#333" });
     return y + 110;
   }
 
   const d = w.daily;
-  const daysAvailable = Math.min(7, d.time.length - 1);
+  const daysAvailable = Math.min(5, d.time.length - 1);
   const colW = (WIDTH - 2 * M) / daysAvailable;
   const rowY = y + 24;
 
