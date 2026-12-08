@@ -1,4 +1,4 @@
-// Fetches weather (Open-Meteo) and Bitcoin (CoinGecko). Both are free and keyless.
+// Fetches weather (Open-Meteo) and daily Bible verse (OurManna). Both are free and keyless.
 // Each source fails independently; the last good result is cached on disk so a
 // flaky API shows slightly old data instead of a blank panel.
 import { readFile, writeFile } from "node:fs/promises";
@@ -21,7 +21,7 @@ async function resolveLocation(cfg) {
     return { name: cfg.city || "Home", latitude: cfg.latitude, longitude: cfg.longitude };
   }
   const q = encodeURIComponent(cfg.city);
-  const geo = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1`);
+  const geo = await getJson(`https://open-meteo.com{q}&count=1`);
   const hit = geo.results?.[0];
   if (!hit) throw new Error(`City not found: ${cfg.city}`);
   return { name: hit.name, latitude: hit.latitude, longitude: hit.longitude };
@@ -39,25 +39,20 @@ async function fetchWeather(cfg) {
     timezone: cfg.timezone || "auto",
     forecast_days: "8",
   });
-
-
-  const w = await getJson(`https://api.open-meteo.com/v1/forecast?${params}`);
+  const w = await getJson(`https://open-meteo.com{params}`);
   return { location: loc.name, ...w };
 }
 
-async function fetchBitcoin(cfg) {
-  const cur = (cfg.currency || "eur").toLowerCase();
-  const [price, chart] = await Promise.all([
-    getJson(
-      `https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=${cur}&include_24hr_change=true`
-    ),
-    getJson(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=${cur}&days=7`),
-  ]);
+async function fetchVerse() {
+  const data = await getJson("https://ourmanna.com");
+  const details = data?.verse?.details;
+  if (!details?.text || !details?.reference) {
+    throw new Error("Invalid verse response");
+  }
   return {
-    currency: cur,
-    price: price.bitcoin[cur],
-    change24h: price.bitcoin[`${cur}_24h_change`],
-    history: chart.prices.map(([, p]) => p),
+    text: details.text.trim(),
+    reference: details.reference.trim(),
+    version: details.version || "",
   };
 }
 
@@ -72,12 +67,12 @@ async function readCache() {
 export async function loadData(cfg) {
   const cache = await readCache();
   const now = new Date().toISOString();
-  const [weather, bitcoin] = await Promise.allSettled([fetchWeather(cfg), fetchBitcoin(cfg)]);
+  const [weather, verse] = await Promise.allSettled([fetchWeather(cfg), fetchVerse()]);
 
   const out = { errors: [] };
   for (const [key, result] of [
     ["weather", weather],
-    ["bitcoin", bitcoin],
+    ["verse", verse],
   ]) {
     if (result.status === "fulfilled") {
       out[key] = result.value;
