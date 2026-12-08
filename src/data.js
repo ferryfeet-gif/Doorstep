@@ -39,6 +39,7 @@ async function fetchWeather(cfg) {
     timezone: cfg.timezone || "auto",
     forecast_days: "3",
   });
+
   const w = await getJson(`https://api.open-meteo.com/v1/forecast?${params}`);
   return { location: loc.name, ...w };
 }
