@@ -277,7 +277,7 @@ function drawWeather(ctx, w, top) {
 
   // Temperature labels & timestamps every 2 hours
   coords.forEach((p, k) => {
-    if (k % 2 === 0 || k === hoursCount - 1) {
+    if (k % 2 === 0) {
       ctx.fillStyle = "#000";
       ctx.beginPath();
       ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
