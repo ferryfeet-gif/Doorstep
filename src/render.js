@@ -178,53 +178,122 @@ function drawWeather(ctx, w, top) {
   const d = w.daily;
   const idx = currentIndex(w);
 
-  // Hero: icon + temperature
-  drawIcon(ctx, iconKind(c.weather_code, c.is_day), M + 80, top + 92, 150);
-  const tx = M + 190;
-  text(ctx, deg(c.temperature_2m), tx, top + 118, 112, { weight: 700 });
-  text(ctx, describe(c.weather_code), tx, top + 154, 27, { weight: 700, max: WIDTH - M - tx });
-  text(ctx, `Feels ${deg(c.apparent_temperature)} · Wind ${Math.round(c.wind_speed_10m*0.621371)} mph`, tx, top + 184, 20, {
-    color: "#222", max: WIDTH - M - tx,
+  // Hero: icon on left, big temp in middle, details stacked on the right
+  drawIcon(ctx, iconKind(c.weather_code, c.is_day), M + 66, top + 68, 126);
+  const tx = M + 150;
+  const tempStr = deg(c.temperature_2m);
+  const tempW = text(ctx, tempStr, tx, top + 104, 102, { weight: 700 });
+
+  const dx = tx + tempW + 16;
+  const dMax = WIDTH - M - dx;
+  text(ctx, describe(c.weather_code), dx, top + 46, 25, { weight: 700, max: dMax });
+  text(ctx, `Feels ${deg(c.apparent_temperature)} · ${Math.round(c.wind_speed_10m * 0.621371)} mph`, dx, top + 76, 19, {
+    color: "#222", max: dMax,
   });
   text(
     ctx,
-    `High ${deg(d.temperature_2m_max[0])}  Low ${deg(d.temperature_2m_min[0])}  Rain ${d.precipitation_probability_max[0] ?? 0}%`,
-    tx, top + 210, 20, { color: "#222", max: WIDTH - M - tx }
+    `H ${deg(d.temperature_2m_max[0])} · L ${deg(d.temperature_2m_min[0])} · Rain ${d.precipitation_probability_max[0] ?? 0}%`,
+    dx, top + 102, 19, { color: "#222", max: dMax }
   );
 
-  // Advice banner (inverted)
+  // Slimmer clothes-drying banner moved higher up
   const a = advice(w, idx);
-  const by = top + 226;
+  const by = top + 126;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.roundRect(M, by, WIDTH - 2 * M, 76, 12);
+  ctx.roundRect(M, by, WIDTH - 2 * M, 60, 10);
   ctx.fill();
-  text(ctx, a.title, WIDTH / 2, by + 38, 32, { weight: 700, align: "center", color: "#fff", max: WIDTH - 2 * M - 30 });
-  text(ctx, a.detail, WIDTH / 2, by + 64, 19, { align: "center", color: "#fff", max: WIDTH - 2 * M - 30 });
+  text(ctx, a.title, WIDTH / 2, by + 29, 26, { weight: 700, align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
+  text(ctx, a.detail, WIDTH / 2, by + 50, 17, { align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
 
-  // Hourly strip (next 12h, every 3h) + tomorrow
-  const sy = by + 90;
+  // Taller 12h graph (temperature line + mm rain bars) + tomorrow
+  const sy = by + 74;
   const colW = 96;
-  for (let k = 0; k < 4; k++) {
-    const i = Math.min(idx + 1 + k * 3, w.hourly.time.length - 1);
-    const cx = M + colW * k + colW / 2;
-    text(ctx, hhmm(w.hourly.time[i]), cx, sy + 20, 20, { align: "center", weight: 700 });
-    drawIcon(ctx, iconKind(w.hourly.weather_code[i], w.hourly.is_day[i]), cx, sy + 60, 54);
-    text(ctx, deg(w.hourly.temperature_2m[i]), cx, sy + 116, 28, { align: "center", weight: 700 });
-    text(ctx, `${w.hourly.precipitation_probability[i] ?? 0}%`, cx, sy + 140, 18, { align: "center", color: "#333" });
-  }
   const tomX = M + colW * 4 + 14;
+  const gx = M + 28;
+  const gw = tomX - 24 - gx;
+  const gy = sy + 26;
+  const gh = 148;
+
+  const hoursCount = 12;
+  const pts = [];
+  for (let k = 0; k < hoursCount; k++) {
+    const i = Math.min(idx + k, w.hourly.time.length - 1);
+    pts.push({
+      time: hhmm(w.hourly.time[i]),
+      temp: w.hourly.temperature_2m[i] ?? 0,
+      rain: w.hourly.precipitation?.[i] ?? 0,
+    });
+  }
+
+  const rawMin = Math.min(...pts.map((p) => p.temp));
+  const rawMax = Math.max(...pts.map((p) => p.temp));
+  const tMin = Math.floor(rawMin) - 1;
+  const tMax = Math.max(Math.ceil(rawMax) + 1, tMin + 2);
+  const rMax = Math.max(2, Math.ceil(Math.max(...pts.map((p) => p.rain))));
+
+  // Top label + baseline
+  text(ctx, "Next 12h · Temp & Rain (mm)", gx, sy + 14, 15, { weight: 700, color: "#222" });
   ctx.fillStyle = "#000";
-  ctx.fillRect(tomX - 8, sy + 4, 3, 140);
+  ctx.fillRect(gx, gy + gh, gw, 2);
+
+  // Y-axis temp scale (left) & rain scale (right)
+  text(ctx, `${tMax}°`, gx - 5, gy + 10, 14, { align: "right", color: "#333" });
+  text(ctx, `${tMin}°`, gx - 5, gy + gh, 14, { align: "right", color: "#333" });
+  text(ctx, `${rMax}mm`, gx + gw, gy + 12, 13, { align: "right", color: "#444" });
+
+  // Rainfall bars (gray fill so temperature line stays sharp on e-ink)
+  const stepX = gw / (hoursCount - 1);
+  const barW = Math.max(8, stepX * 0.55);
+  for (let k = 0; k < hoursCount; k++) {
+    const r = pts[k].rain;
+    if (r > 0) {
+      const bh = Math.max(4, (r / rMax) * (gh - 10));
+      const bx = gx + k * stepX - barW / 2;
+      ctx.fillStyle = "#888";
+      ctx.fillRect(bx, gy + gh - bh, barW, bh);
+    }
+  }
+
+  // Temperature line + dots
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  pts.forEach((p, k) => {
+    const px = gx + k * stepX;
+    const py = gy + gh - ((p.temp - tMin) / (tMax - tMin)) * (gh - 14) - 5;
+    if (k === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  pts.forEach((p, k) => {
+    const px = gx + k * stepX;
+    const py = gy + gh - ((p.temp - tMin) / (tMax - tMin)) * (gh - 14) - 5;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.arc(px, py, k % 3 === 0 ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Time & temperature labels every 3 hours
+    if (k % 3 === 0) {
+      text(ctx, deg(p.temp), px, py - 8, 15, { align: "center", weight: 700 });
+      text(ctx, p.time, px, gy + gh + 18, 16, { align: "center", weight: 700 });
+    }
+  });
+
+  // Tomorrow column on the right
+  ctx.fillStyle = "#000";
+  ctx.fillRect(tomX - 8, sy + 10, 3, 200);
   const tcx = tomX + (WIDTH - M - tomX) / 2;
-  text(ctx, "Tomorrow", tcx, sy + 20, 20, { align: "center", weight: 700 });
-  drawIcon(ctx, iconKind(d.weather_code[1], 1), tcx, sy + 60, 54);
-  text(ctx, `${deg(d.temperature_2m_max[1])} / ${deg(d.temperature_2m_min[1])}`, tcx, sy + 116, 25, {
+  text(ctx, "Tomorrow", tcx, sy + 32, 20, { align: "center", weight: 700 });
+  drawIcon(ctx, iconKind(d.weather_code[1], 1), tcx, sy + 88, 64);
+  text(ctx, `${deg(d.temperature_2m_max[1])} / ${deg(d.temperature_2m_min[1])}`, tcx, sy + 158, 25, {
     align: "center", weight: 700,
   });
-  text(ctx, `${d.precipitation_probability_max[1] ?? 0}% rain`, tcx, sy + 140, 18, { align: "center", color: "#333" });
+  text(ctx, `${d.precipitation_probability_max[1] ?? 0}% rain`, tcx, sy + 186, 18, { align: "center", color: "#333" });
 
-  return sy + 152;
+  return sy + 226;
 }
 
 function drawBitcoin(ctx, b, top) {
