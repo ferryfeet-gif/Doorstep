@@ -151,7 +151,6 @@ function currentIndex(w) {
 }
 
 function drawSmoothCurve(ctx, coords) {
-  ctx.moveTo(coords[0].x, coords[0].y);
   for (let i = 0; i < coords.length - 1; i++) {
     const p0 = coords[i === 0 ? i : i - 1];
     const p1 = coords[i];
@@ -250,12 +249,14 @@ function drawWeather(ctx, w, top) {
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(coords[0].x, gy + gh);
+  ctx.lineTo(coords[0].x, coords[0].y);
   drawSmoothCurve(ctx, coords);
   ctx.lineTo(coords[coords.length - 1].x, gy + gh);
   ctx.closePath();
   ctx.fillStyle = "#dcdcdc";
   ctx.fill();
   ctx.restore();
+
 
   // Rainfall bars in mm along the bottom
   const barW = Math.max(10, stepX * 0.42);
@@ -270,10 +271,12 @@ function drawWeather(ctx, w, top) {
 
   // Smooth temperature line on top
   ctx.beginPath();
+  ctx.moveTo(coords[0].x, coords[0].y);
   drawSmoothCurve(ctx, coords);
   ctx.strokeStyle = "#000";
   ctx.lineWidth = 3;
   ctx.stroke();
+
 
   // Temperature labels & timestamps every 2 hours
   coords.forEach((p, k) => {
