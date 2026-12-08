@@ -38,7 +38,7 @@ jobs:
           <title>Entrance display</title><body style="margin:0;text-align:center">
           <img src="dashboard.png" width="600" height="800" alt="Dashboard"></body>
           HTML
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deploy
