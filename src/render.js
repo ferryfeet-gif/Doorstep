@@ -72,22 +72,6 @@ function hline(ctx, y, x1 = M, x2 = WIDTH - M, w = 3) {
   ctx.fillRect(x1, y, x2 - x1, w);
 }
 
-function triangle(ctx, x, y, size, up) {
-  ctx.fillStyle = "#000";
-  ctx.beginPath();
-  if (up) {
-    ctx.moveTo(x, y + size);
-    ctx.lineTo(x + size / 2, y);
-    ctx.lineTo(x + size, y + size);
-  } else {
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + size / 2, y + size);
-    ctx.lineTo(x + size, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-}
-
 // ---------- "will my washing dry?" advice for the next ~12 hours ----------
 export function advice(w, startIdx) {
   const h = w.hourly;
@@ -102,7 +86,7 @@ export function advice(w, startIdx) {
     const dew = h.dew_point_2m?.[i] ?? temp - 4;
     const hum = h.relative_humidity_2m?.[i] ?? 75;
     const windMph = (h.wind_speed_10m?.[i] ?? 0) * 0.621371;
-    const spread = temp - dew; // higher dew-point spread = faster evaporation
+    const spread = temp - dew;
 
     if (pop > maxPop) { maxPop = pop; rainAt = h.time[i]; }
     maxWindMph = Math.max(maxWindMph, windMph);
@@ -114,7 +98,6 @@ export function advice(w, startIdx) {
     }
   }
 
-  // Find longest consecutive dry run in the next 12 hours
   let bestRun = [], curRun = [];
   for (const item of dryHours) {
     if (!curRun.length || item.idx === curRun[curRun.length - 1].idx + 1) {
@@ -148,7 +131,6 @@ export function advice(w, startIdx) {
   return { title, detail };
 }
 
-
 // ---------- sections ----------
 function drawHeader(ctx, now, cfg, data) {
   const p = localParts(now, cfg.timezone);
@@ -157,7 +139,6 @@ function drawHeader(ctx, now, cfg, data) {
   const place = data.weather?.location || cfg.city || "";
   text(ctx, place, WIDTH - M, 52, 24, { align: "right", weight: 700, max: 220 });
   text(ctx, `Updated ${p.time}`, WIDTH - M, 78, 19, { align: "right", color: "#333" });
-  // +30 min: an image rendered just before a wake-up is shown until the one after.
   const soon = localParts(new Date(now.getTime() + 30 * 60 * 1000), cfg.timezone);
   text(ctx, `Next ${nextRefresh(cfg.refreshHours, soon.hour)}`, WIDTH - M, 100, 19, { align: "right", color: "#333" });
   hline(ctx, 112);
@@ -167,6 +148,21 @@ function currentIndex(w) {
   const prefix = w.current.time.slice(0, 13);
   const i = w.hourly.time.findIndex((t) => t.startsWith(prefix));
   return i < 0 ? 0 : i;
+}
+
+function drawSmoothCurve(ctx, coords) {
+  ctx.moveTo(coords[0].x, coords[0].y);
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[i === 0 ? i : i - 1];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[i + 2 < coords.length ? i + 2 : i + 1];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+  }
 }
 
 function drawWeather(ctx, w, top) {
@@ -198,22 +194,20 @@ function drawWeather(ctx, w, top) {
 
   // Slimmer clothes-drying banner moved higher up
   const a = advice(w, idx);
-  const by = top + 126;
+  const by = top + 124;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.roundRect(M, by, WIDTH - 2 * M, 60, 10);
+  ctx.roundRect(M, by, WIDTH - 2 * M, 58, 10);
   ctx.fill();
-  text(ctx, a.title, WIDTH / 2, by + 29, 26, { weight: 700, align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
-  text(ctx, a.detail, WIDTH / 2, by + 50, 17, { align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
+  text(ctx, a.title, WIDTH / 2, by + 28, 25, { weight: 700, align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
+  text(ctx, a.detail, WIDTH / 2, by + 48, 16, { align: "center", color: "#fff", max: WIDTH - 2 * M - 26 });
 
-  // Taller 12h graph (temperature line + mm rain bars) + tomorrow
-  const sy = by + 74;
-  const colW = 96;
-  const tomX = M + colW * 4 + 14;
-  const gx = M + 28;
-  const gw = tomX - 24 - gx;
+  // Full-width smooth shaded 12h graph (temp curve + mm rain bars)
+  const sy = by + 72;
+  const gx = M + 32;
+  const gw = WIDTH - M - gx - 6;
   const gy = sy + 26;
-  const gh = 148;
+  const gh = 146;
 
   const hoursCount = 12;
   const pts = [];
@@ -232,114 +226,104 @@ function drawWeather(ctx, w, top) {
   const tMax = Math.max(Math.ceil(rawMax) + 1, tMin + 2);
   const rMax = Math.max(2, Math.ceil(Math.max(...pts.map((p) => p.rain))));
 
-  // Top label + baseline
-  text(ctx, "Next 12h · Temp & Rain (mm)", gx, sy + 14, 15, { weight: 700, color: "#222" });
+  // Top label + subtle horizontal gridlines
+  text(ctx, "Next 12 hours · Temperature & Rainfall (mm)", gx, sy + 14, 16, { weight: 700, color: "#222" });
+  ctx.fillStyle = "#e0e0e0";
+  ctx.fillRect(gx, gy, gw, 1);
+  ctx.fillRect(gx, gy + gh / 2, gw, 1);
   ctx.fillStyle = "#000";
   ctx.fillRect(gx, gy + gh, gw, 2);
 
-  // Y-axis temp scale (left) & rain scale (right)
-  text(ctx, `${tMax}°`, gx - 5, gy + 10, 14, { align: "right", color: "#333" });
-  text(ctx, `${tMin}°`, gx - 5, gy + gh, 14, { align: "right", color: "#333" });
-  text(ctx, `${rMax}mm`, gx + gw, gy + 12, 13, { align: "right", color: "#444" });
+  // Y-axis scales (temp left, rain right)
+  text(ctx, `${tMax}°`, gx - 6, gy + 10, 14, { align: "right", color: "#333" });
+  text(ctx, `${tMin}°`, gx - 6, gy + gh, 14, { align: "right", color: "#333" });
+  text(ctx, `Max ${rMax}mm`, gx + gw, gy + 14, 14, { align: "right", color: "#444" });
 
-  // Rainfall bars (gray fill so temperature line stays sharp on e-ink)
   const stepX = gw / (hoursCount - 1);
-  const barW = Math.max(8, stepX * 0.55);
+  const coords = pts.map((p, k) => ({
+    x: gx + k * stepX,
+    y: gy + gh - ((p.temp - tMin) / (tMax - tMin)) * (gh - 22) - 6,
+    ...p,
+  }));
+
+  // Smooth shaded area under temperature curve
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(coords[0].x, gy + gh);
+  drawSmoothCurve(ctx, coords);
+  ctx.lineTo(coords[coords.length - 1].x, gy + gh);
+  ctx.closePath();
+  ctx.fillStyle = "#dcdcdc";
+  ctx.fill();
+  ctx.restore();
+
+  // Rainfall bars in mm along the bottom
+  const barW = Math.max(10, stepX * 0.42);
   for (let k = 0; k < hoursCount; k++) {
-    const r = pts[k].rain;
+    const r = coords[k].rain;
     if (r > 0) {
-      const bh = Math.max(4, (r / rMax) * (gh - 10));
-      const bx = gx + k * stepX - barW / 2;
-      ctx.fillStyle = "#888";
-      ctx.fillRect(bx, gy + gh - bh, barW, bh);
+      const bh = Math.max(4, (r / rMax) * (gh - 18));
+      ctx.fillStyle = "#777";
+      ctx.fillRect(coords[k].x - barW / 2, gy + gh - bh, barW, bh);
     }
   }
 
-  // Temperature line + dots
+  // Smooth temperature line on top
+  ctx.beginPath();
+  drawSmoothCurve(ctx, coords);
   ctx.strokeStyle = "#000";
   ctx.lineWidth = 3;
-  ctx.beginPath();
-  pts.forEach((p, k) => {
-    const px = gx + k * stepX;
-    const py = gy + gh - ((p.temp - tMin) / (tMax - tMin)) * (gh - 14) - 5;
-    if (k === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  });
   ctx.stroke();
 
-  pts.forEach((p, k) => {
-    const px = gx + k * stepX;
-    const py = gy + gh - ((p.temp - tMin) / (tMax - tMin)) * (gh - 14) - 5;
-    ctx.fillStyle = "#000";
-    ctx.beginPath();
-    ctx.arc(px, py, k % 3 === 0 ? 4 : 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Time & temperature labels every 3 hours
-    if (k % 3 === 0) {
-      text(ctx, deg(p.temp), px, py - 8, 15, { align: "center", weight: 700 });
-      text(ctx, p.time, px, gy + gh + 18, 16, { align: "center", weight: 700 });
+  // Temperature labels & timestamps every 2 hours
+  coords.forEach((p, k) => {
+    if (k % 2 === 0 || k === hoursCount - 1) {
+      ctx.fillStyle = "#000";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      text(ctx, deg(p.temp), p.x, p.y - 8, 15, { align: "center", weight: 700 });
+      text(ctx, p.time, p.x, gy + gh + 19, 15, { align: "center", weight: 700 });
     }
   });
 
-  // Tomorrow column on the right
-  ctx.fillStyle = "#000";
-  ctx.fillRect(tomX - 8, sy + 10, 3, 200);
-  const tcx = tomX + (WIDTH - M - tomX) / 2;
-  text(ctx, "Tomorrow", tcx, sy + 32, 20, { align: "center", weight: 700 });
-  drawIcon(ctx, iconKind(d.weather_code[1], 1), tcx, sy + 88, 64);
-  text(ctx, `${deg(d.temperature_2m_max[1])} / ${deg(d.temperature_2m_min[1])}`, tcx, sy + 158, 25, {
-    align: "center", weight: 700,
-  });
-  text(ctx, `${d.precipitation_probability_max[1] ?? 0}% rain`, tcx, sy + 186, 18, { align: "center", color: "#333" });
-
-  return sy + 226;
+  return gy + gh + 32;
 }
 
-function drawBitcoin(ctx, b, top) {
+function drawSevenDay(ctx, w, top) {
   hline(ctx, top);
   const y = top + 12;
-  text(ctx, "BITCOIN", M, y + 20, 19, { weight: 700, color: "#333" });
-  if (!b) {
-    text(ctx, "—", M, y + 84, 56, { weight: 700 });
+  text(ctx, "7-DAY FORECAST", M, y + 18, 17, { weight: 700, color: "#333" });
+
+  if (!w || !w.daily || !w.daily.time || w.daily.time.length < 2) {
+    text(ctx, "7-day forecast unavailable", M, y + 60, 22, { color: "#333" });
     return;
   }
-  const money = new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: b.currency.toUpperCase(),
-    maximumFractionDigits: 0,
-  }).format(b.price);
-  text(ctx, money, M, y + 76, 52, { weight: 700, max: 300 });
-  const ch = b.change24h ?? 0;
-  triangle(ctx, M, y + 92, 18, ch >= 0);
-  text(ctx, `${Math.abs(ch).toFixed(1)}% in 24h`, M + 28, y + 110, 22, { weight: 700 });
 
-  // 7-day sparkline
-  const hist = b.history || [];
-  if (hist.length > 1) {
-    const x0 = 350, x1 = WIDTH - M, y0 = y + 10, y1 = y + 98;
-    const lo = Math.min(...hist), hi = Math.max(...hist);
-    const span = hi - lo || 1;
-    const px = (i) => x0 + ((x1 - x0) * i) / (hist.length - 1);
-    const py = (v) => y1 - ((y1 - y0) * (v - lo)) / span;
-    ctx.beginPath();
-    ctx.moveTo(px(0), y1);
-    hist.forEach((v, i) => ctx.lineTo(px(i), py(v)));
-    ctx.lineTo(px(hist.length - 1), y1);
-    ctx.closePath();
-    ctx.fillStyle = "#c8c8c8";
-    ctx.fill();
-    ctx.beginPath();
-    hist.forEach((v, i) => (i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))));
-    ctx.strokeStyle = "#000";
-    ctx.lineWidth = 3.5;
-    ctx.lineJoin = "round";
-    ctx.stroke();
-    ctx.fillStyle = "#000";
-    ctx.fillRect(x0, y1, x1 - x0, 2);
-    text(ctx, "7 days", x0, y1 + 20, 16, { color: "#333" });
-    const k = (v) => `${Math.round(v / 1000)}k`;
-    text(ctx, `${k(lo)} – ${k(hi)}`, x1, y1 + 20, 16, { align: "right", color: "#333" });
+  const d = w.daily;
+  const daysAvailable = Math.min(7, d.time.length - 1);
+  const colW = (WIDTH - 2 * M) / daysAvailable;
+  const rowY = y + 32;
+
+  for (let k = 0; k < daysAvailable; k++) {
+    const idx = k + 1; // index 1 = tomorrow, up to index 7
+    const cx = M + colW * k + colW / 2;
+    const dt = new Date(`${d.time[idx]}T12:00:00Z`);
+    const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(dt);
+
+    text(ctx, dayName, cx, rowY + 18, 19, { align: "center", weight: 700 });
+    drawIcon(ctx, iconKind(d.weather_code[idx], 1), cx, rowY + 56, 46);
+    text(ctx, `${deg(d.temperature_2m_max[idx])} / ${deg(d.temperature_2m_min[idx])}`, cx, rowY + 104, 17, {
+      align: "center", weight: 700, max: colW - 4,
+    });
+    text(ctx, `${d.precipitation_probability_max[idx] ?? 0}%`, cx, rowY + 126, 15, {
+      align: "center", color: "#333",
+    });
+
+    if (k < daysAvailable - 1) {
+      ctx.fillStyle = "#d8d8d8";
+      ctx.fillRect(M + colW * (k + 1), rowY + 6, 1, 122);
+    }
   }
 }
 
@@ -350,7 +334,7 @@ function drawFooter(ctx, data, cfg) {
   let left = w ? `Sunrise ${hhmm(w.daily.sunrise[0])}  ·  Sunset ${hhmm(w.daily.sunset[0])}` : "";
   text(ctx, left, M, y, 20, { color: "#222" });
   const stale = [];
-  for (const k of ["weather", "bitcoin"]) {
+  for (const k of ["weather"]) {
     const at = data[`${k}StaleSince`];
     if (at) stale.push(`${k} from ${localParts(new Date(at), cfg.timezone).time}`);
     else if (data.errors.includes(k)) stale.push(`${k} offline`);
@@ -367,7 +351,7 @@ export async function renderDashboard(cfg, now = new Date(), data = null) {
 
   drawHeader(ctx, now, cfg, data);
   const after = drawWeather(ctx, data.weather, 118);
-  drawBitcoin(ctx, data.bitcoin, after + 6);
+  drawSevenDay(ctx, data.weather, after + 4);
   drawFooter(ctx, data, cfg);
 
   const { data: rgba } = ctx.getImageData(0, 0, WIDTH, HEIGHT);
