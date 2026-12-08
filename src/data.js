@@ -33,12 +33,13 @@ async function fetchWeather(cfg) {
     latitude: loc.latitude,
     longitude: loc.longitude,
     current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day",
-    hourly: "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,relative_humidity_2m,dew_point_2m",
+    hourly: "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,relative_humidity_2m,dew_point_2m,precipitation",
     daily:
       "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
     timezone: cfg.timezone || "auto",
-    forecast_days: "3",
+    forecast_days: "8",
   });
+
 
   const w = await getJson(`https://api.open-meteo.com/v1/forecast?${params}`);
   return { location: loc.name, ...w };
