@@ -1,9 +1,9 @@
 {
-  "city": "Zurich",
-  "latitude": null,
-  "longitude": null,
-  "timezone": "Europe/Zurich",
-  "currency": "chf",
+  "city": "Silverton",
+  "latitude": 50.8165,
+  "longitude": 50.8170,
+  "timezone": "Europe/London",
+  "currency": "GBP",
   "refreshHours": [3, 7, 11, 15, 19, 23],
   "port": 8080
 }
