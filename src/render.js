@@ -163,7 +163,7 @@ function drawWeather(ctx, w, top) {
   const tx = M + 190;
   text(ctx, deg(c.temperature_2m), tx, top + 118, 112, { weight: 700 });
   text(ctx, describe(c.weather_code), tx, top + 154, 27, { weight: 700, max: WIDTH - M - tx });
-  text(ctx, `Feels ${deg(c.apparent_temperature)} · Wind ${Math.round(c.wind_speed_10m)} km/h`, tx, top + 184, 20, {
+  text(ctx, `Feels ${deg(c.apparent_temperature)} · Wind ${Math.round(c.wind_speed_10m*0.621371)} mph`, tx, top + 184, 20, {
     color: "#222", max: WIDTH - M - tx,
   });
   text(
