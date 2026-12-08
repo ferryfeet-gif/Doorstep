@@ -294,55 +294,103 @@ function drawWeather(ctx, w, top) {
 }
 
 function drawSevenDay(ctx, w, top) {
-  hline(ctx, top);
-  const y = top + 12;
-  text(ctx, "7-DAY FORECAST", M, y + 18, 17, { weight: 700, color: "#333" });
+  hline(ctx, top, M, WIDTH - M, 2);
+  const y = top + 10;
+  text(ctx, "7-DAY FORECAST", M, y + 14, 15, { weight: 700, color: "#333" });
 
   if (!w || !w.daily || !w.daily.time || w.daily.time.length < 2) {
-    text(ctx, "7-day forecast unavailable", M, y + 60, 22, { color: "#333" });
-    return;
+    text(ctx, "7-day forecast unavailable", M, y + 50, 20, { color: "#333" });
+    return y + 110;
   }
 
   const d = w.daily;
   const daysAvailable = Math.min(7, d.time.length - 1);
   const colW = (WIDTH - 2 * M) / daysAvailable;
-  const rowY = y + 32;
+  const rowY = y + 24;
 
   for (let k = 0; k < daysAvailable; k++) {
-    const idx = k + 1; // index 1 = tomorrow, up to index 7
+    const idx = k + 1;
     const cx = M + colW * k + colW / 2;
     const dt = new Date(`${d.time[idx]}T12:00:00Z`);
     const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(dt);
 
-    text(ctx, dayName, cx, rowY + 18, 19, { align: "center", weight: 700 });
-    drawIcon(ctx, iconKind(d.weather_code[idx], 1), cx, rowY + 56, 46);
-    text(ctx, `${deg(d.temperature_2m_max[idx])} / ${deg(d.temperature_2m_min[idx])}`, cx, rowY + 104, 17, {
+    text(ctx, dayName, cx, rowY + 14, 17, { align: "center", weight: 700 });
+    drawIcon(ctx, iconKind(d.weather_code[idx], 1), cx, rowY + 46, 38);
+    text(ctx, `${deg(d.temperature_2m_max[idx])}/${deg(d.temperature_2m_min[idx])}`, cx, rowY + 86, 16, {
       align: "center", weight: 700, max: colW - 4,
     });
-    text(ctx, `${d.precipitation_probability_max[idx] ?? 0}%`, cx, rowY + 126, 15, {
+    text(ctx, `${d.precipitation_probability_max[idx] ?? 0}%`, cx, rowY + 104, 14, {
       align: "center", color: "#333",
     });
 
     if (k < daysAvailable - 1) {
       ctx.fillStyle = "#d8d8d8";
-      ctx.fillRect(M + colW * (k + 1), rowY + 6, 1, 122);
+      ctx.fillRect(M + colW * (k + 1), rowY + 4, 1, 102);
     }
   }
+
+  return rowY + 114;
+}
+
+function drawVerse(ctx, v, top) {
+  hline(ctx, top, M, WIDTH - M, 2);
+  const maxWidth = WIDTH - 2 * M;
+  const footerTop = HEIGHT - 50;
+  const availH = footerTop - top - 8;
+
+  if (!v) {
+    text(ctx, "Verse of the day unavailable", M, top + 34, 18, { color: "#444" });
+    return;
+  }
+
+  let fontSize = 18;
+  let lineHeight = 23;
+  let lines = [];
+  while (fontSize >= 13) {
+    lineHeight = Math.round(fontSize * 1.28);
+    ctx.font = font(fontSize, 400);
+    const words = `“${v.text}”`.split(/\s+/);
+    lines = [];
+    let line = "";
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width <= maxWidth) line = test;
+      else { if (line) lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    if (lines.length * lineHeight + 24 <= availH) break;
+    fontSize--;
+  }
+
+  const maxLines = Math.max(1, Math.floor((availH - 22) / lineHeight));
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[.,;:"”]+$/, "")}…”`;
+  }
+
+  let y = top + 12 + fontSize;
+  for (const line of lines) {
+    text(ctx, line, M, y, fontSize, { color: "#111" });
+    y += lineHeight;
+  }
+
+  const refLabel = v.version ? `— ${v.reference} (${v.version})` : `— ${v.reference}`;
+  text(ctx, refLabel, WIDTH - M, footerTop - 10, 15, { align: "right", weight: 700, color: "#333", max: maxWidth });
 }
 
 function drawFooter(ctx, data, cfg) {
   const w = data.weather;
-  const y = HEIGHT - 22;
-  hline(ctx, HEIGHT - 52, M, WIDTH - M, 2);
+  const y = HEIGHT - 20;
+  hline(ctx, HEIGHT - 48, M, WIDTH - M, 2);
   let left = w ? `Sunrise ${hhmm(w.daily.sunrise[0])}  ·  Sunset ${hhmm(w.daily.sunset[0])}` : "";
-  text(ctx, left, M, y, 20, { color: "#222" });
+  text(ctx, left, M, y, 19, { color: "#222" });
   const stale = [];
-  for (const k of ["weather"]) {
+  for (const k of ["weather", "verse"]) {
     const at = data[`${k}StaleSince`];
     if (at) stale.push(`${k} from ${localParts(new Date(at), cfg.timezone).time}`);
     else if (data.errors.includes(k)) stale.push(`${k} offline`);
   }
-  if (stale.length) text(ctx, `Offline: ${stale.join(", ")}`, WIDTH - M, y, 17, { align: "right", weight: 700, max: 250 });
+  if (stale.length) text(ctx, `Offline: ${stale.join(", ")}`, WIDTH - M, y, 16, { align: "right", weight: 700, max: 250 });
 }
 
 export async function renderDashboard(cfg, now = new Date(), data = null) {
@@ -353,8 +401,9 @@ export async function renderDashboard(cfg, now = new Date(), data = null) {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   drawHeader(ctx, now, cfg, data);
-  const after = drawWeather(ctx, data.weather, 118);
-  drawSevenDay(ctx, data.weather, after + 4);
+  const afterWeather = drawWeather(ctx, data.weather, 114);
+  const afterSeven = drawSevenDay(ctx, data.weather, afterWeather + 4);
+  drawVerse(ctx, data.verse, afterSeven + 4);
   drawFooter(ctx, data, cfg);
 
   const { data: rgba } = ctx.getImageData(0, 0, WIDTH, HEIGHT);
