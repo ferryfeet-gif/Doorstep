@@ -4,9 +4,9 @@ name: Render Kindle dashboard
 
 on:
   schedule:
-    # 20 min before each Kindle wake-up (03/07/11/15/19/23 Zurich time),
-    # listed for both winter (UTC+1) and summer (UTC+2). Cron here is UTC.
-    - cron: "40 0,1,4,5,8,9,12,13,16,17,20,21 * * *"
+    # 20 min before UK wake-ups (07:00, 11:00, 15:00, 19:00 Europe/London),
+    # covering both winter (GMT / UTC+0) and summer (BST / UTC+1). Cron is UTC.
+    - cron: "40 5,6,9,10,13,14,17,18 * * *"
   workflow_dispatch:
 
 permissions:
