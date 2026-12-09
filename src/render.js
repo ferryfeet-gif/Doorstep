@@ -400,14 +400,79 @@ export async function renderDashboard(cfg, now = new Date(), data = null) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+function getMoonPhase(date) {
+  const synodic = 29.53058867;
+  const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const daysSince = (date.getTime() - knownNewMoon) / 86400000;
+  const phase = (((daysSince % synodic) + synodic) % synodic) / synodic;
+
+  let name = "New Moon";
+  if (phase < 0.03 || phase >= 0.97) name = "New Moon";
+  else if (phase < 0.22) name = "Waxing Crescent";
+  else if (phase < 0.28) name = "First Quarter";
+  else if (phase < 0.47) name = "Waxing Gibbous";
+  else if (phase < 0.53) name = "Full Moon";
+  else if (phase < 0.72) name = "Waning Gibbous";
+  else if (phase < 0.78) name = "Last Quarter";
+  else name = "Waning Crescent";
+
+  return { phase, name };
+}
+
+function drawMoonIcon(ctx, cx, cy, r, phase) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#222";
+  ctx.fill();
+
+  const waxing = phase <= 0.5;
+  const k = Math.cos(phase * 2 * Math.PI);
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 1.2, -Math.PI / 2, Math.PI / 2, !waxing);
+  ctx.ellipse(cx, cy, Math.abs(k) * (r - 1.2), r - 1.2, 0, Math.PI / 2, -Math.PI / 2, waxing ? k > 0 : k < 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFooter(ctx, data, cfg, now = new Date()) {
+  const w = data.weather;
+  const y = HEIGHT - 20;
+  hline(ctx, HEIGHT - 48, M, WIDTH - M, 2);
+  let left = w ? `Sunrise ${hhmm(w.daily.sunrise[0])}  ·  Sunset ${hhmm(w.daily.sunset[0])}` : "";
+  text(ctx, left, M, y, 19, { color: "#222" });
+
+  const moon = getMoonPhase(now);
+  const r = 10;
+  const mx = WIDTH - M - r;
+  drawMoonIcon(ctx, mx, y - 6, r, moon.phase);
+  text(ctx, moon.name, mx - r - 8, y, 17, { align: "right", color: "#222" });
+}
+
+export async function renderDashboard(cfg, now = new Date(), data = null) {
+  data ??= await loadData(cfg);
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
   drawHeader(ctx, now, cfg, data);
   const afterWeather = drawWeather(ctx, data.weather, 114);
   const afterSeven = drawSevenDay(ctx, data.weather, afterWeather + 4);
   drawVerse(ctx, data.verse, afterSeven + 4);
-  drawFooter(ctx, data, cfg);
+  drawFooter(ctx, data, cfg, now);
 
   const { data: rgba } = ctx.getImageData(0, 0, WIDTH, HEIGHT);
   return encodeGrayPng(rgba, WIDTH, HEIGHT);
+
 }
 
 // CLI entry point
