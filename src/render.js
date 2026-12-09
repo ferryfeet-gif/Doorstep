@@ -370,7 +370,7 @@ function drawVerse(ctx, v, top) {
 
   let y = top + 12 + fontSize;
   for (const line of lines) {
-    text(ctx, line, M, y, fontSize, { color: "#111" });
+    text(ctx, line, WIDTH / 2, y, fontSize, { align: "center", color: "#111" });
     y += lineHeight;
   }
 
