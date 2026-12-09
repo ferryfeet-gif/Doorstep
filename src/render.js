@@ -378,28 +378,6 @@ function drawVerse(ctx, v, top) {
   text(ctx, refLabel, WIDTH - M, footerTop - 10, 15, { align: "right", weight: 700, color: "#333", max: maxWidth });
 }
 
-function drawFooter(ctx, data, cfg) {
-  const w = data.weather;
-  const y = HEIGHT - 20;
-  hline(ctx, HEIGHT - 48, M, WIDTH - M, 2);
-  let left = w ? `Sunrise ${hhmm(w.daily.sunrise[0])}  ·  Sunset ${hhmm(w.daily.sunset[0])}` : "";
-  text(ctx, left, M, y, 19, { color: "#222" });
-  const stale = [];
-  for (const k of ["weather", "verse"]) {
-    const at = data[`${k}StaleSince`];
-    if (at) stale.push(`${k} from ${localParts(new Date(at), cfg.timezone).time}`);
-    else if (data.errors.includes(k)) stale.push(`${k} offline`);
-  }
-  if (stale.length) text(ctx, `Offline: ${stale.join(", ")}`, WIDTH - M, y, 16, { align: "right", weight: 700, max: 250 });
-}
-
-export async function renderDashboard(cfg, now = new Date(), data = null) {
-  data ??= await loadData(cfg);
-  const canvas = createCanvas(WIDTH, HEIGHT);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
 function getMoonPhase(date) {
   const synodic = 29.53058867;
   const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
