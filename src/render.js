@@ -343,10 +343,10 @@ function drawVerse(ctx, v, top) {
     return;
   }
 
-  let fontSize = 18;
-  let lineHeight = 23;
+  let fontSize = 15;
+  let lineHeight = 19;
   let lines = [];
-  while (fontSize >= 13) {
+  while (fontSize >= 11) {
     lineHeight = Math.round(fontSize * 1.28);
     ctx.font = font(fontSize, 400);
     const words = `“${v.text}”`.split(/\s+/);
